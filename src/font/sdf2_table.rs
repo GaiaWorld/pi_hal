@@ -44,12 +44,19 @@ pub struct SdfResultInner {
 }
 
 /// 线程安全的SDF处理结果包装
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Default, Clone)]
+pub struct SdfResult(pub Arc<Mutex<SdfResultInner>>);
+
+#[cfg(target_arch = "wasm32")]
 #[derive(Debug, Default, Clone)]
 pub struct SdfResult(pub Arc<ShareMutex<SdfResultInner>>);
 // use pi_sdf::utils::GlyphInfo;
 // use pi_sdf::shape::ArcOutline;
 // use crate::font_brush::TexInfo2;
-use pi_share::{Share, ShareMutex};
+use pi_share::Share;
+#[cfg(target_arch = "wasm32")]
+use pi_share::ShareMutex;
 use pi_slotmap::{DefaultKey, SecondaryMap, SlotMap};
 
 use super::blur::compute_box_layout;
@@ -84,7 +91,7 @@ use crate::stroe::load_sdf_glyphs;
 
 static INTI_STROE_VALUE: Mutex<Vec<AsyncValue<()>>> = Mutex::new(Vec::new());
 static SDF_FONT: Mutex<Option<HashMap<String, Vec<u8>>>> = Mutex::new(None);
-static GPU: RwLock<Option<GPUState>> = RwLock::new(None);
+// static GPU: RwLock<Option<GPUState>> = RwLock::new(None);
 static INTI_STROE: AtomicBool = AtomicBool::new(false);
 static IS_FIRST: AtomicBool = AtomicBool::new(true);
 pub static FONT_SIZE: usize = 32;
@@ -167,12 +174,12 @@ impl Sdf2Table {
     pub fn new(width: usize, height: usize, device: Share<wgpu::Device>, queue: Share<wgpu::Queue>,) -> Self {
         if !INTI_STROE.load(Ordering::Relaxed) && IS_FIRST.load(Ordering::Relaxed) {
             IS_FIRST.store(false, Ordering::Relaxed);
-            // pi_app版本不能放到多线程运行时里调用pi_wgpu，否则会报错，所以放到主线程
-            // 跨平台注意事项：在非WebAssembly平台初始化GPU状态
-            #[cfg(all(not(target_arch = "wasm32"), not(feature = "empty")))]
-            {
-                *GPU.write().unwrap() = Some(GPUState::init(device, queue));
-            }
+            // // pi_app版本不能放到多线程运行时里调用pi_wgpu，否则会报错，所以放到主线程
+            // // 跨平台注意事项：在非WebAssembly平台初始化GPU状态
+            // #[cfg(all(not(target_arch = "wasm32"), not(feature = "empty")))]
+            // {
+            //     *GPU.write().unwrap() = Some(GPUState::init(device, queue));
+            // }
             
             let _ = MULTI_MEDIA_RUNTIME.spawn(async move {
                 if let Some(buf) = init_local_store().await {
@@ -189,10 +196,10 @@ impl Sdf2Table {
                 //     v.set(());
                 // } 
                 // wasm版本 单线程放到异步运行时去初始化
-                #[cfg(all(target_arch = "wasm32", not(feature = "empty")))]
-                {
-                    *GPU.write().unwrap() = Some(GPUState::init(device, queue));
-                }
+                // #[cfg(all(target_arch = "wasm32", not(feature = "empty")))]
+                // {
+                //     *GPU.write().unwrap() = Some(GPUState::init(device, queue));
+                // }
                 
             });
         }
@@ -1389,33 +1396,33 @@ impl Sdf2Table {
             let async_value1 = async_value.clone();
             let result1 = result.clone();
             let await_count = await_count.clone();
-            let gpu = GPU.read().unwrap();
-            if size > 256 && gpu.is_some() {
-                let index_position = shapes_tex_info.get(&hash).unwrap().clone();
-                let tex_offset = (
-                    (index_position.x - index_position.layout.atlas_bounds[0]) as u32,
-                    (index_position.y - index_position.layout.atlas_bounds[1]) as u32,
-                );
-                let scale = 1.0;
-                gpu.as_ref().unwrap().draw(
-                    &texture,
-                    info,
-                    tex_offset,
-                    size as u32,
-                    pxrange as f32,
-                    cur_off,
-                    scale
-                );
-                {
-                    let lock = &mut result1.0.lock().unwrap().svg_result;
-                    lock.push((hash, None, SdfType::Normal));
-                }
+            // let gpu = GPU.read().unwrap();
+            if size > 256  {
+                // let index_position = shapes_tex_info.get(&hash).unwrap().clone();
+                // let tex_offset = (
+                //     (index_position.x - index_position.layout.atlas_bounds[0]) as u32,
+                //     (index_position.y - index_position.layout.atlas_bounds[1]) as u32,
+                // );
+                // let scale = 1.0;
+                // gpu.as_ref().unwrap().draw(
+                //     &texture,
+                //     info,
+                //     tex_offset,
+                //     size as u32,
+                //     pxrange as f32,
+                //     cur_off,
+                //     scale
+                // );
+                // {
+                //     let lock = &mut result1.0.lock().unwrap().svg_result;
+                //     lock.push((hash, None, SdfType::Normal));
+                // }
                 
-                if await_count.fetch_sub(1, Ordering::Relaxed) == 1 {
-                    log::trace!("encode_data_tex1");
-                    async_value1.set(());
-                    log::trace!("encode_data_tex2");
-                }
+                // if await_count.fetch_sub(1, Ordering::Relaxed) == 1 {
+                //     log::trace!("encode_data_tex1");
+                //     async_value1.set(());
+                //     log::trace!("encode_data_tex2");
+                // }
             } else {
                 MULTI_MEDIA_RUNTIME
                     .spawn(async move {
