@@ -188,8 +188,8 @@ async fn load_compress_from_url(desc: &ImageTextureDesc, device: &wgpu::Device, 
 
     Ok(ImageTexture {
         texture, is_opacity: is_opacity,
-		width: texture_extent.width, height: texture_extent.height, 
-        realwidth: physical_size.width, realheight: physical_size.height, format,
+		width: physical_size.width, height: physical_size.height, 
+        realwidth: texture_extent.width, realheight: texture_extent.height, format,
         size: buffer.len(),
         view_dimension: view_dimension(layer_count, face_count, ktx.pixel_depth()),
     })
